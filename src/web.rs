@@ -616,11 +616,12 @@ fn default_style(cfg: &Config) -> NotifyCfg {
     cfg.notify.rules.iter().find(|r| r.id == "default").map(|r| r.style.clone()).unwrap_or_default()
 }
 
-/// Sound alerts do not count toward a media minimum. The one exception: when the sound
-/// alerts cost at least twice the donation itself, the whole payment counts instead.
+/// Sound alerts count half toward a media minimum: the donation itself must reach the
+/// minimum, and any shortfall can be covered by sound alerts at double the price.
+/// 50 ₴ covers a 50 ₴ minimum with any sound alerts; 10 ₴ + 80 ₴ of sound alerts
+/// reaches 50 ₴ (10 + 80/2).
 fn media_amount_for(amount: f64, sound_alerts: f64) -> f64 {
-    let part = (amount - sound_alerts).max(0.0);
-    if part > 0.0 && sound_alerts >= part * 2.0 { amount } else { part }
+    (amount - sound_alerts).max(0.0) + sound_alerts.max(0.0) / 2.0
 }
 
 fn submit(ctx: &Ctx, mut request: tiny_http::Request) {
@@ -2695,12 +2696,13 @@ mod media_tests {
     use super::{media_amount_for, twitch_clip_slug, x_status_id};
 
     #[test]
-    fn sound_alerts_do_not_count_unless_they_double_the_donation() {
-        assert_eq!(media_amount_for(50.0, 0.0), 50.0);     // plain donation
-        assert_eq!(media_amount_for(149.0, 99.0), 50.0);    // 99 < 2 x 50, sound alerts ignored
-        assert_eq!(media_amount_for(150.0, 100.0), 150.0);  // 100 >= 2 x 50, the whole payment counts
+    fn sound_alerts_cover_half_of_a_media_minimum() {
+        assert_eq!(media_amount_for(50.0, 0.0), 50.0);      // plain donation
+        assert_eq!(media_amount_for(149.0, 99.0), 99.5);    // 50 + 99/2: 50 already meets 50
+        assert_eq!(media_amount_for(90.0, 80.0), 50.0);     // 10 + 80/2
+        assert_eq!(media_amount_for(89.0, 80.0), 49.0);     // one short
         assert_eq!(media_amount_for(100.0, 0.0), 100.0);
-        assert_eq!(media_amount_for(99.0, 99.0), 0.0);      // pure sound-alert payment
+        assert_eq!(media_amount_for(99.0, 99.0), 49.5);     // pure sound-alert payment
     }
 
     #[test]
