@@ -88,11 +88,24 @@ fn post_activity(account_id: &str, token: &str, name: &str, amount: f64, message
     post_json(&format!("{}/activities/{}", API, account_id.trim()), token, &body)
 }
 
+/// What a tip represents, so donations and sound alerts can be switched separately.
+#[derive(Clone, Copy, PartialEq)]
+pub enum TipKind { Donation, SoundAlert, Test }
+
+fn enabled_for(se: &StreamElementsCfg, kind: TipKind) -> bool {
+    if !se.enabled { return false; }
+    match kind {
+        TipKind::Donation => se.donations,
+        TipKind::SoundAlert => se.sound_alerts,
+        TipKind::Test => true,
+    }
+}
+
 /// POST /tips/{channel} keeps the real donation currency, and the matching activity
 /// posts the same amount in the channel currency (SE does not convert activities).
-pub fn send_tip(port: u16, cfg: &Config, name: &str, amount: f64, currency: &str, message: &str) -> Result<(), String> {
+pub fn send_tip(port: u16, cfg: &Config, kind: TipKind, name: &str, amount: f64, currency: &str, message: &str) -> Result<(), String> {
     let se = &cfg.streamelements;
-    if !se.enabled { return Ok(()); }
+    if !enabled_for(se, kind) { return Ok(()); }
     if se.account_id.trim().is_empty() { return Err("no account id".into()); }
     let sec = load_streamelements_at(port);
     if sec.token.trim().is_empty() { return Err("no token".into()); }
@@ -135,12 +148,28 @@ mod tests {
         let body = activity_body("goodfeelings", 10.0, "hi");
         assert_eq!(body["data"]["amount"].as_f64(), Some(10.0));
     }
+
+    #[test]
+    fn donations_and_sound_alerts_switch_separately() {
+        let mut se = StreamElementsCfg::default();
+        assert!(!enabled_for(&se, TipKind::Donation));
+        se.enabled = true;
+        assert!(enabled_for(&se, TipKind::Donation));
+        assert!(enabled_for(&se, TipKind::SoundAlert));
+        se.donations = false;
+        assert!(!enabled_for(&se, TipKind::Donation));
+        assert!(enabled_for(&se, TipKind::SoundAlert));
+        se.sound_alerts = false;
+        assert!(!enabled_for(&se, TipKind::SoundAlert));
+        assert!(enabled_for(&se, TipKind::Test));  // manual test tips still go out
+    }
 }
 
 /// Fire-and-forget: the HTTP timeouts must never stall the Monobank poll loop.
-pub fn spawn_tip(port: u16, cfg: Config, name: String, amount: f64, currency: String, message: String) {
-    if !cfg.streamelements.enabled { return; }
-    std::thread::spawn(move || match send_tip(port, &cfg, &name, amount, &currency, &message) {
+pub fn spawn_tip(port: u16, cfg: Config, kind: TipKind, name: String, amount: f64, currency: String, message: String) {
+    let se = &cfg.streamelements;
+    if !enabled_for(se, kind) { return; }
+    std::thread::spawn(move || match send_tip(port, &cfg, kind, &name, amount, &currency, &message) {
         Ok(()) => log(&format!("streamelements: tip {:.0} {} from {}", amount, currency, name)),
         Err(e) => log(&format!("streamelements: {}", e)),
     });

@@ -1149,7 +1149,7 @@ fn test(ctx: &Ctx, mut request: tiny_http::Request) {
         let mut errors: Vec<String> = Vec::new();
         for (name, msg, media, ytid, sound) in variants {
             let text = crate::app::se_message(msg, media, ytid, sound);
-            if let Err(e) = crate::streamelements::send_tip(cfg.port, &cfg, name, 0.0, "UAH", &text) {
+            if let Err(e) = crate::streamelements::send_tip(cfg.port, &cfg, crate::streamelements::TipKind::Test, name, 0.0, "UAH", &text) {
                 errors.push(format!("{}: {}", name, e));
             }
         }
@@ -1738,6 +1738,8 @@ fn se_json(ctx: &Ctx, port: u16) -> serde_json::Value {
     let sec = load_streamelements_at(port);
     json!({
         "enabled": cfg.streamelements.enabled,
+        "donations": cfg.streamelements.donations,
+        "soundAlerts": cfg.streamelements.sound_alerts,
         "accountId": cfg.streamelements.account_id,
         "token": sec.token,
         "hasToken": !sec.token.trim().is_empty()
@@ -1748,6 +1750,8 @@ fn se_post(ctx: &Ctx, mut request: tiny_http::Request, port: u16) {
     let v = read_body(&mut request);
     let mut cfg = ctx.cfg();
     if let Some(b) = v.get("enabled").and_then(|x| x.as_bool()) { cfg.streamelements.enabled = b; }
+    if let Some(b) = v.get("donations").and_then(|x| x.as_bool()) { cfg.streamelements.donations = b; }
+    if let Some(b) = v.get("soundAlerts").and_then(|x| x.as_bool()) { cfg.streamelements.sound_alerts = b; }
     if let Some(s) = v.get("accountId").and_then(|x| x.as_str()) { cfg.streamelements.account_id = s.trim().to_string(); }
     save_config(&ctx.paths, &cfg);
     *ctx.cfg.lock().unwrap() = cfg;

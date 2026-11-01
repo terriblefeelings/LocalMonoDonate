@@ -36,6 +36,27 @@ fn bit_display_name(comment: &str) -> String {
     "Анонім SA".to_string()
 }
 
+/// Our payment comment is `<prefix> [FLAGS] <12-char code>`. Strip that part so a
+/// raw code can never be shown as the donor's message; anything after it is kept.
+fn strip_donate_code(comment: &str) -> String {
+    let lc = comment.to_lowercase();
+    let Some(i) = lc.find(&DONATE_PREFIX.to_lowercase()) else { return comment.trim().to_string(); };
+    let mut rest = comment[i + DONATE_PREFIX.len()..].trim_start().to_string();
+    // flags token (A / M / SA)
+    if let Some(tok) = rest.split_whitespace().next() {
+        if tok.len() <= 4 && tok.chars().all(|c| matches!(c, 'A' | 'M' | 'S')) {
+            rest = rest[tok.len()..].trim_start().to_string();
+        }
+    }
+    // the code itself
+    if let Some(tok) = rest.split_whitespace().next() {
+        if tok.chars().count() == 12 && tok.chars().all(|c| c.is_ascii_alphanumeric()) {
+            rest = rest[tok.len()..].trim_start().to_string();
+        }
+    }
+    rest.trim().to_string()
+}
+
 /// Match a single-use deck-order token (and its exact amount) in a payment comment.
 fn find_bit_order(orders: &[BitOrder], comment: &str, amount: f64) -> Option<usize> {
     let lc = comment.to_lowercase();
@@ -54,6 +75,15 @@ mod bit_name_tests {
         assert_eq!(bit_display_name("донат сповіщення abc123 | name: goodfeelings"), "goodfeelings SA");
         assert_eq!(bit_display_name("донат сповіщення abc123"), "Анонім SA");
         assert_eq!(bit_display_name("| name:   "), "Анонім SA");
+    }
+
+    #[test]
+    fn the_payment_code_never_becomes_the_message() {
+        assert_eq!(strip_donate_code("донат сповіщення ABCDEFGH1234"), "");
+        assert_eq!(strip_donate_code("донат сповіщення SA ABCDEFGH1234"), "");
+        assert_eq!(strip_donate_code("донат сповіщення AMSA ABCDEFGH1234  привіт всім"), "привіт всім");
+        assert_eq!(strip_donate_code("просто повідомлення"), "просто повідомлення");
+        assert_eq!(strip_donate_code(""), "");
     }
 
     #[test]
@@ -277,7 +307,7 @@ impl Ctx {
             }
             if !quiet {
                 log(&format!("[{}] bit order {} ({}) {:.0} from {}", jar_code, labels, order.mode, uah, name));
-                crate::streamelements::spawn_tip(cfg.port, cfg.clone(), name.clone(), uah, iso.clone(), se_message(&msg, "", "", &labels));
+                crate::streamelements::spawn_tip(cfg.port, cfg.clone(), crate::streamelements::TipKind::SoundAlert, name.clone(), uah, iso.clone(), se_message(&msg, "", "", &labels));
             }
             self.timer_add_donation(uah, &name, quiet);
             if !quiet { self.auction_bid(&name, uah, "monobank"); }
@@ -312,11 +342,11 @@ impl Ctx {
             (pname, pmsg, p.youtube_id, p.media_url, matched, Some(p.code), true, p.voice, sound_bits, bit_label, bit_code, sound_mode)
         } else {
             let name = "Анонім".to_string();
-            let raw: String = comment.chars().take(cfg.limits.message_max).collect();
+            // paid straight into the jar: keep it in history/stats, but never alert on it
+            let clean = strip_donate_code(&comment);
+            let raw: String = clean.chars().take(cfg.limits.message_max).collect();
             let msg = if raw.trim().is_empty() { format!("{} нічого не написав", name) } else { raw };
-            let v = String::new();
-            if cfg.notify_unmatched { (name, msg, String::new(), String::new(), "unmatched", None, true, v, Vec::new(), String::new(), String::new(), String::new()) }
-            else { (name, msg, String::new(), String::new(), "none", None, false, v, Vec::new(), String::new(), String::new(), String::new()) }
+            (name, msg, String::new(), String::new(), "unmatched", None, false, String::new(), Vec::new(), String::new(), String::new(), String::new())
         };
 
         // every positive transaction is kept in the local history + stats, whether or not it alerts
@@ -363,7 +393,7 @@ impl Ctx {
                 "ttsUrl": tts_url }), sound_bits, &sound_mode);
             log(&format!("[{}] notification ({}) {:.0} UAH from {}", jar_code, kind, uah, name));
             // StreamElements: mirror the live donation as a tip so the SE alert box plays
-            crate::streamelements::spawn_tip(cfg.port, cfg.clone(), name.clone(), uah, iso.clone(), se_message(&message, &media_url, &youtube_id, &bit_label));
+            crate::streamelements::spawn_tip(cfg.port, cfg.clone(), crate::streamelements::TipKind::Donation, name.clone(), uah, iso.clone(), se_message(&message, &media_url, &youtube_id, &bit_label));
         }
         self.save();
         alert && !quiet && no_pending && (kind == "code" || kind == "amount")

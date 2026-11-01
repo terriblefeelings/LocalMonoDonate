@@ -178,10 +178,15 @@ fn main() {
         } else {
             std::thread::spawn(move || crate::tailscale::ensure(public_port));
             // Tailscale may come up after the app; keep the funnel attached without a restart
-            std::thread::spawn(move || loop {
-                std::thread::sleep(std::time::Duration::from_secs(60));
-                if crate::tailscale::running() && !crate::tailscale::funnel_ok(public_port) {
-                    crate::tailscale::ensure(public_port);
+            std::thread::spawn(move || {
+                let mut tick = 0u32;
+                loop {
+                    std::thread::sleep(std::time::Duration::from_secs(60));
+                    tick += 1;
+                    if !crate::tailscale::running() { continue; }
+                    // every 5 minutes prove the public URL itself; otherwise only watch the funnel
+                    if tick % 5 == 0 { crate::tailscale::ensure_link(public_port); }
+                    else if !crate::tailscale::funnel_ok(public_port) { crate::tailscale::ensure(public_port); }
                 }
             });
         }
@@ -243,30 +248,8 @@ fn startup_health(cfg: &Config) {
         }
     }
     if std::env::var_os("LMD_NO_TAILSCALE").is_none() && cfg.public_port > 0 {
-        if !tailscale::installed() {
-            log("health: Tailscale is not installed; the public link stays local-only");
-        } else {
-            if !tailscale::running() { tailscale::start(); }
-            let st = tailscale::status();
-            let running = st.get("running").and_then(|x| x.as_bool()) == Some(true);
-            let dns = st.get("dnsName").and_then(|x| x.as_str()).unwrap_or("").to_string();
-            if running {
-                log(&format!("health: Tailscale is connected as {dns}"));
-                if !dns.to_ascii_lowercase().starts_with(&format!("{}.", tailscale::HOSTNAME)) {
-                    log("health: node name differs from the expected one; repairing");
-                }
-                if !tailscale::funnel_ok(cfg.public_port) {
-                    log("health: funnel is not attached to the public port; repairing");
-                }
-                // idempotent: returns immediately when the name and funnel are right
-                tailscale::ensure(cfg.public_port);
-                if !dns.is_empty() {
-                    log(&format!("health: public link https://{dns}/"));
-                }
-            } else {
-                log("health: Tailscale is installed but not connected; open Tailscale and sign in");
-            }
-        }
+        // connect, keep the same node name, and prove the public URL reaches us
+        tailscale::ensure_link(cfg.public_port);
     }
     let tts = Path::new(&cfg.tts.dir);
     if tts.exists() {

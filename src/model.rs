@@ -629,7 +629,6 @@ pub struct Config {
     #[serde(default = "d_min")] pub min_amount: f64,
     #[serde(default = "d_max")] pub max_amount: f64,
     #[serde(default = "d_prefix")] pub code_prefix: String,
-    #[serde(default = "d_true")] pub notify_unmatched: bool,
     #[serde(default = "d_poll")] pub poll_seconds: u64,
     #[serde(default = "d_idle")] pub idle_poll_seconds: u64,
     #[serde(default = "d_ttl")] pub pending_ttl_hours: u64,
@@ -678,7 +677,7 @@ impl Default for Config {
             host: d_host(), port: d_port(), auction_port: d_aport(), public_port: d_public_port(), public_base: d_s(), nickname: d_s(), overlayname: d_s(),
             stats_token: d_s(), jars: Vec::new(), jar_names: Vec::new(), jar_mine: Vec::new(), token: d_s(), bg: d_s(), bits_bg: d_s(), bits_page_bg: d_s(),
             min_amount: d_min(), max_amount: d_max(), code_prefix: d_prefix(),
-            notify_unmatched: true, poll_seconds: d_poll(), idle_poll_seconds: d_idle(),
+            poll_seconds: d_poll(), idle_poll_seconds: d_idle(),
             pending_ttl_hours: d_ttl(), limits: Limits::default(), overlay: OverlayCfg::default(),
             notify: default_rules(), bits: Vec::new(), bits_mode: d_bits_mode(), bits_modes: None, bits_grid: d_grid(),
             timer: TimerCfg::default(),
@@ -871,11 +870,17 @@ pub fn save_twitch_at(port: u16, s: &TwitchSecrets) {
 #[serde(rename_all = "camelCase")]
 pub struct StreamElementsCfg {
     #[serde(default)] pub enabled: bool,
+    /// mirror donations made through the app as tips
+    #[serde(default = "d_true")] pub donations: bool,
+    /// mirror sound-alert purchases as tips
+    #[serde(default = "d_true")] pub sound_alerts: bool,
     /// StreamElements account (channel) id, e.g. 5f2de5dd9a474a2c2aaaaaaa
     #[serde(default)] pub account_id: String,
 }
 impl Default for StreamElementsCfg {
-    fn default() -> Self { StreamElementsCfg { enabled: false, account_id: String::new() } }
+    fn default() -> Self {
+        StreamElementsCfg { enabled: false, donations: true, sound_alerts: true, account_id: String::new() }
+    }
 }
 
 #[derive(Serialize, Deserialize, Clone, Default)]

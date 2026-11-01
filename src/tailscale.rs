@@ -288,6 +288,54 @@ pub fn running() -> bool {
     status().get("running").and_then(|x| x.as_bool()).unwrap_or(false)
 }
 
+/// Ask the published URL for our own public JSON. The CLI can report an attached
+/// funnel while the link is dead, so the public URL is the only real proof.
+pub fn link_ok(dns: &str) -> Result<(), String> {
+    if dns.is_empty() { return Err("no dns name".into()); }
+    let resp = ureq::get(&format!("https://{}/api/notify", dns))
+        .timeout(Duration::from_secs(10))
+        .call()
+        .map_err(|e| e.to_string())?;
+    let body = resp.into_string().map_err(|e| e.to_string())?;
+    if body.contains("\"rules\"") { Ok(()) }
+    else { Err(format!("unexpected answer: {}", body.chars().take(120).collect::<String>())) }
+}
+
+/// Startup self-check for the public donation link: connect Tailscale, re-attach the
+/// funnel if needed, then call the link itself and repair it when it does not answer.
+/// The node name is never changed, so the link stays the same.
+pub fn ensure_link(port: u16) {
+    if port == 0 { return; }
+    if !installed() {
+        log("health: Tailscale is not installed; the public link stays local-only");
+        return;
+    }
+    if !running() { start(); }
+    if !running() {
+        log("health: Tailscale is installed but not connected; open Tailscale and sign in");
+        return;
+    }
+    let dns = dns_name();
+    if dns.is_empty() {
+        log("health: Tailscale is connected but the node has no DNS name; skipping the link check");
+        return;
+    }
+    // healthy: nothing to do, and the link is left exactly as it is
+    if funnel_ok(port) && link_ok(&dns).is_ok() { return; }
+    log("health: the public link does not work; repairing");
+    if !funnel_ok(port) { ensure(port); }
+    for attempt in 0..3 {
+        if attempt > 0 { std::thread::sleep(Duration::from_secs(3)); }
+        match link_ok(&dns) {
+            Ok(()) => { log(&format!("health: public link repaired https://{}/", dns)); return; }
+            Err(e) => log(&format!("health: public link check {} failed for {}: {}", attempt + 1, dns, e)),
+        }
+        // re-publish from scratch; a stale rule or a dead target is the usual cause
+        if attempt == 0 { reset_funnel(); funnel(port); }
+    }
+    log("health: the public link still does not answer; check Tailscale HTTPS certificates and the funnel in the admin console");
+}
+
 /// Start the Tailscale Windows service when the app was opened before it.
 /// Best effort: `sc` may need elevation, so the caller re-checks `running()`.
 pub fn start() -> bool {
