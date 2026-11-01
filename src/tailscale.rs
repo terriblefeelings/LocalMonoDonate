@@ -12,6 +12,9 @@ const MSI: &str = r"C:\Program Files\Tailscale\tailscale.exe";
 /// Always-current Windows installer, so no specific Tailscale version is pinned.
 /// The bundled MSI is only an offline fallback.
 const LATEST_MSI: &str = "https://pkgs.tailscale.com/stable/tailscale-setup-latest-amd64.msi";
+/// Every user's node has this name, so their link is always
+/// `https://ratcorporation.<their-tailnet>.ts.net` and never changes.
+pub const HOSTNAME: &str = "ratcorporation";
 
 fn exe() -> String {
     if std::path::Path::new(MSI).exists() { MSI.to_string() } else { "tailscale".to_string() }
@@ -188,6 +191,42 @@ pub fn login_url() -> Option<String> {
     None
 }
 
+/// the Tailscale hostname is the nickname => `<nickname>.<tailnet>.ts.net`
+pub fn set_hostname(name: &str) {
+    if !name.is_empty() {
+        match cmd().args(["set", "--hostname", name]).output() {
+            Ok(o) if !o.status.success() => {
+                let e = String::from_utf8_lossy(&o.stderr);
+                log(&format!("tailscale set --hostname failed: {}", e.trim()));
+            }
+            Err(e) => log(&format!("tailscale set --hostname failed: {}", e)),
+            _ => {}
+        }
+    }
+}
+
+/// true when the first DNS label is ours. Tailscale appends a suffix when the name
+/// is already taken (`ratcorporation-1`), which is still a stable link, so accept it.
+fn first_label_is(dns: &str, name: &str) -> bool {
+    dns.trim_end_matches('.').split('.').next().unwrap_or("")
+        .to_ascii_lowercase()
+        .starts_with(name)
+}
+
+fn node_named() -> bool { first_label_is(&dns_name(), HOSTNAME) }
+
+/// Keep the node on [HOSTNAME]; the tailnet part stays the user's own.
+fn fix_node_name() {
+    if node_named() { return; }
+    log("tailscale: node name differs; renaming it so the public link stays the same");
+    set_hostname(HOSTNAME);
+    for _ in 0..20 {
+        if node_named() { log(&format!("tailscale: node is now {}", dns_name())); return; }
+        std::thread::sleep(Duration::from_millis(500));
+    }
+    log("tailscale: the node name did not settle yet; the next check retries");
+}
+
 /// current node FQDN without the trailing dot ("" when unknown)
 pub fn dns_name() -> String {
     match cmd().args(["status", "--json"]).output() {
@@ -299,6 +338,7 @@ pub fn ensure_link(port: u16) {
         log("health: Tailscale is installed but not connected; open Tailscale and sign in");
         return;
     }
+    fix_node_name();
     let dns = dns_name();
     if dns.is_empty() {
         log("health: Tailscale is connected but the node has no DNS name; skipping the link check");
@@ -353,6 +393,7 @@ pub fn start() -> bool {
 /// and is not an IP address or localhost") are dropped by resetting before publishing.
 pub fn ensure(port: u16) {
     if !running() && !start() { return; }
+    fix_node_name();
     if funnel_ok(port) { return; }
     reset_funnel();
     funnel(port);
@@ -374,6 +415,15 @@ mod tests {
     #[test]
     fn funnel_is_rejected_when_the_public_port_is_off() {
         assert_eq!(funnel_enable(0).get("ok").and_then(|x| x.as_bool()), Some(false));
+    }
+
+    #[test]
+    fn accepts_our_node_name_and_its_suffixed_variant_only() {
+        assert!(first_label_is("ratcorporation.tail1ec96f.ts.net.", "ratcorporation"));
+        assert!(first_label_is("ratcorporation-1.tail1ec96f.ts.net", "ratcorporation"));
+        assert!(!first_label_is("mystream.tail1ec96f.ts.net", "ratcorporation"));
+        assert!(!first_label_is("", "ratcorporation"));
+        assert!(!first_label_is("tail1ec96f.ts.net", "ratcorporation"));
     }
 
     #[test]
