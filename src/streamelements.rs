@@ -90,14 +90,13 @@ fn post_activity(account_id: &str, token: &str, name: &str, amount: f64, message
 
 /// What a tip represents, so donations and sound alerts can be switched separately.
 #[derive(Clone, Copy, PartialEq)]
-pub enum TipKind { Donation, SoundAlert, Test }
+pub enum TipKind { Donation, SoundAlert }
 
-fn enabled_for(se: &StreamElementsCfg, kind: TipKind) -> bool {
+pub fn enabled_for(se: &StreamElementsCfg, kind: TipKind) -> bool {
     if !se.enabled { return false; }
     match kind {
         TipKind::Donation => se.donations,
         TipKind::SoundAlert => se.sound_alerts,
-        TipKind::Test => true,
     }
 }
 
@@ -161,7 +160,9 @@ mod tests {
         assert!(enabled_for(&se, TipKind::SoundAlert));
         se.sound_alerts = false;
         assert!(!enabled_for(&se, TipKind::SoundAlert));
-        assert!(enabled_for(&se, TipKind::Test));  // manual test tips still go out
+        se.enabled = false;
+        se.donations = true;
+        assert!(!enabled_for(&se, TipKind::Donation));
     }
 }
 

@@ -1163,23 +1163,28 @@ fn resolve_other_media(ctx: &Ctx, url: &str) -> String {
 fn test(ctx: &Ctx, mut request: tiny_http::Request) {
     let v = read_body(&mut request);
     if v.get("seVariants").and_then(|x| x.as_bool()).unwrap_or(false) {
+        use crate::streamelements::{enabled_for, send_tip, TipKind};
         let cfg = ctx.cfg();
-        let variants: [(&str, &str, &str, &str, &str); 5] = [
-            ("SE Test 1", "Звичайне повідомлення", "", "", ""),
-            ("SE Test 2", "Повідомлення з YouTube", "", "dQw4w9WgXcQ", ""),
-            ("SE Test 3", "Повідомлення зі звуком", "", "", "Airhorn"),
-            ("SE Test 4", "Медіа та звук разом", "https://www.tiktok.com/@tiktok/video/7106594312292453675", "", "Bruh"),
-            ("SE Test 5", "Дуже довге повідомлення, яке перевіряє, як StreamElements переносить текст у сповіщенні та стрічці активності", "", "", ""),
+        // each variant shows what its kind looks like, so only enabled kinds are sent
+        let variants: [(&str, &str, &str, &str, &str, TipKind); 5] = [
+            ("SE Test 1", "Звичайне повідомлення", "", "", "", TipKind::Donation),
+            ("SE Test 2", "Повідомлення з YouTube", "", "dQw4w9WgXcQ", "", TipKind::Donation),
+            ("SE Test 3", "Повідомлення зі звуком", "", "", "Airhorn", TipKind::SoundAlert),
+            ("SE Test 4", "Медіа та звук разом", "https://www.tiktok.com/@tiktok/video/7106594312292453675", "", "Bruh", TipKind::SoundAlert),
+            ("SE Test 5", "Дуже довге повідомлення, яке перевіряє, як StreamElements переносить текст у сповіщенні та стрічці активності", "", "", "", TipKind::Donation),
         ];
+        let mut sent = 0;
         let mut errors: Vec<String> = Vec::new();
-        for (name, msg, media, ytid, sound) in variants {
+        for (name, msg, media, ytid, sound, kind) in variants {
+            if !enabled_for(&cfg.streamelements, kind) { continue; }
             let text = crate::app::se_message(msg, media, ytid, sound);
-            if let Err(e) = crate::streamelements::send_tip(cfg.port, &cfg, crate::streamelements::TipKind::Test, name, 0.0, "UAH", &text) {
-                errors.push(format!("{}: {}", name, e));
+            match send_tip(cfg.port, &cfg, kind, name, 0.0, "UAH", &text) {
+                Ok(()) => sent += 1,
+                Err(e) => errors.push(format!("{}: {}", name, e)),
             }
         }
-        log(&format!("streamelements: 5 test tips, {} failed", errors.len()));
-        let _ = request.respond(json_resp(200, json!({ "ok": errors.is_empty(), "errors": errors })));
+        log(&format!("streamelements: {} test alerts sent, {} failed", sent, errors.len()));
+        let _ = request.respond(json_resp(200, json!({ "ok": errors.is_empty(), "sent": sent, "errors": errors })));
         return;
     }
     let amount = v.get("amount").and_then(|x| x.as_f64()).unwrap_or(100.0);
