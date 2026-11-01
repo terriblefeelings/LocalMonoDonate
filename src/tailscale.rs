@@ -12,8 +12,6 @@ const MSI: &str = r"C:\Program Files\Tailscale\tailscale.exe";
 /// Always-current Windows installer, so no specific Tailscale version is pinned.
 /// The bundled MSI is only an offline fallback.
 const LATEST_MSI: &str = "https://pkgs.tailscale.com/stable/tailscale-setup-latest-amd64.msi";
-/// every user's node gets this name: https://ratcorporation.<tailnet>.ts.net
-pub const HOSTNAME: &str = "ratcorporation";
 
 fn exe() -> String {
     if std::path::Path::new(MSI).exists() { MSI.to_string() } else { "tailscale".to_string() }
@@ -190,20 +188,6 @@ pub fn login_url() -> Option<String> {
     None
 }
 
-/// the Tailscale hostname is the nickname => `<nickname>.<tailnet>.ts.net`
-pub fn set_hostname(name: &str) {
-    if !name.is_empty() {
-        match cmd().args(["set", "--hostname", name]).output() {
-            Ok(o) if !o.status.success() => {
-                let e = String::from_utf8_lossy(&o.stderr);
-                log(&format!("tailscale set --hostname failed: {}", e.trim()));
-            }
-            Err(e) => log(&format!("tailscale set --hostname failed: {}", e)),
-            _ => {}
-        }
-    }
-}
-
 /// current node FQDN without the trailing dot ("" when unknown)
 pub fn dns_name() -> String {
     match cmd().args(["status", "--json"]).output() {
@@ -364,16 +348,11 @@ pub fn start() -> bool {
 }
 
 /// keep Funnel pointed at the public port.
-/// Node name is forced to [HOSTNAME]; stale rules (e.g. an old browser-debug port that
-/// answers "Host header is specified and is not an IP address or localhost") are dropped
-/// by resetting before publishing.
+/// The node keeps the user's own Tailscale name, so every account keeps its own link.
+/// Stale rules (e.g. an old browser-debug port that answers "Host header is specified
+/// and is not an IP address or localhost") are dropped by resetting before publishing.
 pub fn ensure(port: u16) {
     if !running() && !start() { return; }
-    let dns = dns_name().to_ascii_lowercase();
-    if !dns.starts_with(&format!("{}.", HOSTNAME)) {
-        set_hostname(HOSTNAME);
-        std::thread::sleep(std::time::Duration::from_millis(800));
-    }
     if funnel_ok(port) { return; }
     reset_funnel();
     funnel(port);

@@ -184,8 +184,8 @@ fn main() {
                     std::thread::sleep(std::time::Duration::from_secs(60));
                     tick += 1;
                     if !crate::tailscale::running() { continue; }
-                    // every 5 minutes prove the public URL itself; otherwise only watch the funnel
-                    if tick % 5 == 0 { crate::tailscale::ensure_link(public_port); }
+                    // every 40 minutes prove the public URL itself; otherwise only watch the funnel
+                    if tick % 40 == 0 { crate::tailscale::ensure_link(public_port); }
                     else if !crate::tailscale::funnel_ok(public_port) { crate::tailscale::ensure(public_port); }
                 }
             });

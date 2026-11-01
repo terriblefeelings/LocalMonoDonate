@@ -346,6 +346,10 @@ impl Ctx {
             let clean = strip_donate_code(&comment);
             let raw: String = clean.chars().take(cfg.limits.message_max).collect();
             let msg = if raw.trim().is_empty() { format!("{} нічого не написав", name) } else { raw };
+            // the raw payment comment (with our code) is kept in the log only
+            if !comment.trim().is_empty() {
+                log(&format!("[{}] unmatched payment comment: {}", jar_code, comment.chars().take(200).collect::<String>()));
+            }
             (name, msg, String::new(), String::new(), "unmatched", None, false, String::new(), Vec::new(), String::new(), String::new(), String::new())
         };
 
