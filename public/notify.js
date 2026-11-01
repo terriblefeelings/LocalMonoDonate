@@ -270,7 +270,7 @@ function renderRules() { const box = $('rules'); box.innerHTML = '';
   }); }
 function testRule(r, mode) { const body = { amount: sampleAmount(r), name: t('previewDonor'), ruleId: r.id, style: r.style || {} }; if (mode === 'yt') body.youtube = 'https://www.youtube.com/watch?v=teUWsONJkk8'; if (mode === 'md') body.mediaUrl = ($('test_media_url')?.value || '').trim(); fetch('/api/test', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }); }
 $('addrule').onclick = () => { const idx = Math.max(0, rules.findIndex(r => r.id === 'default')); rules.splice(idx, 0, { id: newId(), label: '', min: 100, max: 100, pool: false, style: {} }); sel = idx; loadStyleToUI(); renderRules(); };
-const clampRange = v => Math.min(29999, Math.max(10, Math.round(Number(v)) || 10));
+const clampRange = v => Math.round(Math.min(29999, Math.max(10, Number(v) || 10)) * 100) / 100;
 ['rule_min','rule_max'].forEach(id => $(id).addEventListener('input', () => { if (!rules[sel]) return; rules[sel].min = clampRange($('rule_min').value); rules[sel].max = clampRange($('rule_max').value); renderRules(); }));
 $('rule_label').addEventListener('input', e => { if (!rules[sel] || rules[sel].id === 'default') return; rules[sel].label = e.target.value.trim(); renderRules(); });
 /* YouTube settings live on the Donate Page Customization page */
