@@ -610,6 +610,19 @@ fn media_type_enabled(cfg: &Config, provider: &str) -> bool {
         .unwrap_or(true)
 }
 
+/// Media limits apply to every donation, so they are read from the default rule,
+/// never from the variation that happens to be picked for the amount.
+fn default_style(cfg: &Config) -> NotifyCfg {
+    cfg.notify.rules.iter().find(|r| r.id == "default").map(|r| r.style.clone()).unwrap_or_default()
+}
+
+/// Sound alerts do not count toward a media minimum. The one exception: when the sound
+/// alerts cost at least twice the donation itself, the whole payment counts instead.
+fn media_amount_for(amount: f64, sound_alerts: f64) -> f64 {
+    let part = (amount - sound_alerts).max(0.0);
+    if part > 0.0 && sound_alerts >= part * 2.0 { amount } else { part }
+}
+
 fn submit(ctx: &Ctx, mut request: tiny_http::Request) {
     let v = read_body(&mut request);
     let cfg = ctx.cfg();
@@ -650,8 +663,10 @@ fn submit(ctx: &Ctx, mut request: tiny_http::Request) {
     } else {
         bits_sel.iter().map(|b| b.price).sum()
     };
-    // media limits look at the donation itself, not the paid sound alerts
-    let media_amount = (amount - bits_sel.iter().map(|b| b.price).sum::<f64>()).max(0.0);
+    // media limits look at the donation itself, not the paid sound alerts. Only when the
+    // sound alerts cost at least twice the donation does the whole payment count.
+    let sa_total: f64 = bits_sel.iter().map(|b| b.price).sum();
+    let media_amount = media_amount_for(amount, sa_total);
 
     let fail = |req: tiny_http::Request, m: &str| { let _ = req.respond(json_resp(400, json!({"ok": false, "error": m}))); };
     if !cfg.features.donate { return fail(request, "Донати вимкнено"); }
@@ -685,8 +700,8 @@ fn submit(ctx: &Ctx, mut request: tiny_http::Request) {
     if !yt.is_empty() && ytid.is_empty() && !yt.contains("list=") && other_media.is_none() {
         return fail(request, "Invalid media link");
     }
-    // media checks use the variation matched for this amount
-    let ystyle = pick_style(&cfg.notify.rules, amount);
+    // media limits are global: they come from the default rule, not from the picked variation
+    let ystyle = default_style(&cfg);
     // a watch link with &list= still points at one video and is allowed; a pure playlist has no id
     if ytid.is_empty() && yt.contains("list=") && !ystyle.yt_playlists { return fail(request, "Playlist is not allowed"); }
     if !ytid.is_empty() {
@@ -1274,7 +1289,7 @@ fn media_allowed_with_style(style: &NotifyCfg, amount: f64, yt: &str, has_other:
 fn media_allowed(cfg: &Config, amount: f64, rule: &str, yt: &str, has_other: bool) -> Result<(), String> {
     let style = if !rule.is_empty() {
         cfg.notify.rules.iter().find(|r| r.id == rule).map(|r| r.style.clone())
-    } else { None }.unwrap_or_else(|| pick_style(&cfg.notify.rules, amount));
+    } else { None }.unwrap_or_else(|| default_style(cfg));
     media_allowed_with_style(&style, amount, yt, has_other)
 }
 
@@ -2677,7 +2692,16 @@ fn serve_port(ctx: Arc<Ctx>, host: &str, port: u16) {
 
 #[cfg(test)]
 mod media_tests {
-    use super::{twitch_clip_slug, x_status_id};
+    use super::{media_amount_for, twitch_clip_slug, x_status_id};
+
+    #[test]
+    fn sound_alerts_do_not_count_unless_they_double_the_donation() {
+        assert_eq!(media_amount_for(50.0, 0.0), 50.0);     // plain donation
+        assert_eq!(media_amount_for(149.0, 99.0), 50.0);    // 99 < 2 x 50, sound alerts ignored
+        assert_eq!(media_amount_for(150.0, 100.0), 150.0);  // 100 >= 2 x 50, the whole payment counts
+        assert_eq!(media_amount_for(100.0, 0.0), 100.0);
+        assert_eq!(media_amount_for(99.0, 99.0), 0.0);      // pure sound-alert payment
+    }
 
     #[test]
     fn extracts_twitch_clip_slugs() {

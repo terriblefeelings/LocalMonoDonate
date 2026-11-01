@@ -57,10 +57,16 @@ fn strip_donate_code(comment: &str) -> String {
     rest.trim().to_string()
 }
 
-/// The only match allowed: the payment comment contains a code this app issued
-/// for this jar. Amount, recency and tokens from other services never match.
-fn pending_by_code(pending: &[Pending], comment_lc: &str) -> Option<usize> {
-    pending.iter().position(|p| !p.code.is_empty() && comment_lc.contains(&p.code.to_lowercase()))
+/// The only match allowed: the comment contains a code this app issued for this jar
+/// AND the paid amount equals the amount chosen on the form. A token from another
+/// service, a re-used code paid with a different amount, or any direct jar payment
+/// never matches.
+fn pending_by_code(pending: &[Pending], comment_lc: &str, amount: f64) -> Option<usize> {
+    pending.iter().position(|p| {
+        !p.code.is_empty()
+            && comment_lc.contains(&p.code.to_lowercase())
+            && (p.amount - amount).abs() < 0.01
+    })
 }
 
 /// Match a single-use deck-order token (and its exact amount) in a payment comment.
@@ -92,11 +98,13 @@ mod bit_name_tests {
         };
         let pending = vec![p("ABCDEFGH1234", 100.0), p("ZZZZZZZZ9999", 555.0)];
         let lc = |s: &str| s.to_lowercase();
-        assert_eq!(pending_by_code(&pending, &lc("донат сповіщення ABCDEFGH1234")), Some(0));
-        assert_eq!(pending_by_code(&pending, &lc("донат сповіщення abcdefgh1234")), Some(0));
-        assert_eq!(pending_by_code(&pending, &lc("привіт, на 100 грн")), None);   // same amount only
-        assert_eq!(pending_by_code(&pending, &lc("streamelements token 123")), None);
-        assert_eq!(pending_by_code(&pending, &lc("")), None);
+        assert_eq!(pending_by_code(&pending, &lc("донат сповіщення ABCDEFGH1234"), 100.0), Some(0));
+        assert_eq!(pending_by_code(&pending, &lc("донат сповіщення abcdefgh1234"), 100.0), Some(0));
+        assert_eq!(pending_by_code(&pending, &lc("донат сповіщення ABCDEFGH1234"), 101.0), None); // changed amount
+        assert_eq!(pending_by_code(&pending, &lc("донат сповіщення ABCDEFGH1234"), 99.0), None);
+        assert_eq!(pending_by_code(&pending, &lc("привіт, на 100 грн"), 100.0), None);   // same amount only
+        assert_eq!(pending_by_code(&pending, &lc("streamelements token 123"), 100.0), None);
+        assert_eq!(pending_by_code(&pending, &lc(""), 100.0), None);
     }
 
     #[test]
@@ -337,7 +345,7 @@ impl Ctx {
             return false;
         }
         // only our own pending code may alert: no amount guess, no token from another service
-        let idx = pending_by_code(&jar.pending, &low);
+        let idx = pending_by_code(&jar.pending, &low, uah);
 
         // resolve the alert payload (if any) plus the local history record
         let (name, message, youtube_id, media_url, kind, code, alert, voice, sound_bits, bit_label, bit_code, sound_mode) = if let Some(k) = idx {
