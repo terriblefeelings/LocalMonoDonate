@@ -57,6 +57,12 @@ fn strip_donate_code(comment: &str) -> String {
     rest.trim().to_string()
 }
 
+/// The only match allowed: the payment comment contains a code this app issued
+/// for this jar. Amount, recency and tokens from other services never match.
+fn pending_by_code(pending: &[Pending], comment_lc: &str) -> Option<usize> {
+    pending.iter().position(|p| !p.code.is_empty() && comment_lc.contains(&p.code.to_lowercase()))
+}
+
 /// Match a single-use deck-order token (and its exact amount) in a payment comment.
 fn find_bit_order(orders: &[BitOrder], comment: &str, amount: f64) -> Option<usize> {
     let lc = comment.to_lowercase();
@@ -75,6 +81,22 @@ mod bit_name_tests {
         assert_eq!(bit_display_name("донат сповіщення abc123 | name: goodfeelings"), "goodfeelings SA");
         assert_eq!(bit_display_name("донат сповіщення abc123"), "Анонім SA");
         assert_eq!(bit_display_name("| name:   "), "Анонім SA");
+    }
+
+    #[test]
+    fn only_a_matching_code_counts_as_our_donation() {
+        let p = |code: &str, amount: f64| Pending {
+            code: code.into(), amount, name: String::new(), message: String::new(),
+            youtube_id: String::new(), media_url: String::new(), voice: String::new(),
+            bit: None, bits: Vec::new(), bits_mode: String::new(), pair: String::new(), created_at: 0,
+        };
+        let pending = vec![p("ABCDEFGH1234", 100.0), p("ZZZZZZZZ9999", 555.0)];
+        let lc = |s: &str| s.to_lowercase();
+        assert_eq!(pending_by_code(&pending, &lc("донат сповіщення ABCDEFGH1234")), Some(0));
+        assert_eq!(pending_by_code(&pending, &lc("донат сповіщення abcdefgh1234")), Some(0));
+        assert_eq!(pending_by_code(&pending, &lc("привіт, на 100 грн")), None);   // same amount only
+        assert_eq!(pending_by_code(&pending, &lc("streamelements token 123")), None);
+        assert_eq!(pending_by_code(&pending, &lc("")), None);
     }
 
     #[test]
@@ -315,7 +337,7 @@ impl Ctx {
             return false;
         }
         // only our own pending code may alert: no amount guess, no token from another service
-        let idx = jar.pending.iter().position(|p| !p.code.is_empty() && low.contains(&p.code.to_lowercase()));
+        let idx = pending_by_code(&jar.pending, &low);
 
         // resolve the alert payload (if any) plus the local history record
         let (name, message, youtube_id, media_url, kind, code, alert, voice, sound_bits, bit_label, bit_code, sound_mode) = if let Some(k) = idx {
