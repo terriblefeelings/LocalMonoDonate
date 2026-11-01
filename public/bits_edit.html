@@ -60,7 +60,7 @@
       <div class="row" id="row_sound"><label data-i18n="sound">Sound (with image)</label><div class="ctl"><div style="display:flex;gap:6px"><input id="b_sound" placeholder="/media/… or https://…"><button id="b_soundup">↑</button></div></div></div>
       <div class="row" id="row_preview"><label data-i18n="preview">Preview</label><div class="ctl"><div class="bitpreview"><div id="b_preview" class="bitpv"></div><div class="bitplayer"><button id="pvBtn" type="button" class="ib" title="Play/Pause" aria-label="Play/Pause">▶</button><input type="range" id="b_vol" min="0" max="1" step="0.01" value="0.5" title="Volume"><span class="bitplayer__time" id="pvTime">0:00 / 0:00</span></div></div></div></div>
       <div class="row" id="row_alert"><label data-i18n="alert">Alert</label><div class="ctl"><select id="b_rule"></select></div></div>
-      <div class="row"><label data-i18n="price">Price (₴)</label><div class="ctl"><input id="b_price" type="number" min="0" step="1" placeholder="100"></div></div>
+      <div class="row"><label data-i18n="price">Price (₴)</label><div class="ctl"><input id="b_price" type="number" min="0" step="0.01" inputmode="decimal" placeholder="100"></div></div>
       <div style="display:flex;gap:8px;margin-top:12px"><button id="b_del" data-i18n="remove">Remove</button><button class="primary" id="b_apply" data-i18n="apply">Apply</button></div>
       <div class="note" id="b_code"></div>
     </div>
@@ -139,7 +139,7 @@ function render() {
     else sq.textContent = bit ? icon(bit.kind) : '+';
     c.append(sq);
     if (bit) { const l = document.createElement('span'); l.className = 'l'; l.textContent = bit.label || bit.kind;
-      const p = document.createElement('span'); p.className = 'p'; p.textContent = Math.round(bit.price || 0) + ' ₴'; c.append(l, p);
+      const p = document.createElement('span'); p.className = 'p'; p.textContent = (Number(bit.price) || 0).toLocaleString('uk-UA', { maximumFractionDigits: 2 }) + ' ₴'; c.append(l, p);
       const tb = document.createElement('button'); tb.type = 'button'; tb.className = 'pvbtn'; tb.title = 'Test'; tb.textContent = 'TEST';
       tb.onclick = e => { e.stopPropagation(); testBit(bit); }; c.append(tb); }
     g.append(c);

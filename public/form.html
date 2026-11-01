@@ -50,7 +50,7 @@ body.hasbg .credits{background:rgba(0,0,0,.95);border-radius:4px;padding:8px 12p
         <div id="bitsGrid"></div>
         <div class="note" id="bitsOrderLine" style="display:none;margin-top:8px"></div>
       </div></div>
-      <div class="row"><label data-i18n="amount">Сума, ₴</label><div class="ctl"><input id="amount" type="number" inputmode="numeric" step="1" autocomplete="off" required></div></div>
+      <div class="row"><label data-i18n="amount">Сума, ₴</label><div class="ctl"><input id="amount" type="number" inputmode="decimal" step="0.01" autocomplete="off" required></div></div>
       <div class="row" id="row_bits_total" hidden><label data-i18n="bitsTotal">Звукові сповіщення, ₴</label><div class="ctl"><input id="bits_total" type="number" disabled value="0"></div></div>
       <div class="row"><label data-i18n="name">Ім'я</label><div class="ctl"><input id="name" type="text" maxlength="40" autocomplete="off" data-i18n-ph="namePh" placeholder="Напр. Alien"></div></div>
       <div class="row"><label data-i18n="message">Повідомлення</label><div class="ctl"><textarea id="message" maxlength="500" autocomplete="off" data-i18n-ph="msgPh" placeholder="Напр. Привіт усім!" style="min-height:84px;resize:vertical"></textarea></div></div>
@@ -207,7 +207,7 @@ function renderBitsGrid() {
     const label = bit.label || bit.kind;
     const lab = document.createElement('span'); lab.className = 'pick-label'; lab.textContent = label;
     const price = document.createElement('span'); price.className = 'pick-price';
-    price.textContent = Math.round(Number(bit.price) || 0) + ' ₴';
+    price.textContent = (Number(bit.price) || 0).toLocaleString('uk-UA', { maximumFractionDigits: 2 }) + ' ₴';
     b.title = label;
     b.append(lab, price);
     b.addEventListener('click', () => toggleBit(bit.code));

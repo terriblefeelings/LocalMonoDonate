@@ -102,7 +102,7 @@ Object.assign(window.I18N.en, { totalAmount: 'Total Amount' });
 Object.assign(window.I18N.ua, { totalAmount: '\u0417\u0430\u0433\u0430\u043b\u044c\u043d\u0430 \u0441\u0443\u043c\u0430' });
 try { $('nick').value = localStorage.getItem('lmd:nick') || ''; } catch (e) {}
 let BITS = [], JAR = '', GRID = 5, MODES = [], MODE = '', SELECTED = [], payOrder = null;
-const fmt = n => Math.round(Number(n) || 0).toLocaleString('uk-UA') + ' \u20B4';
+const fmt = n => (Number(n) || 0).toLocaleString('uk-UA', { maximumFractionDigits: 2 }) + ' \u20B4';
 const icon = k => k === 'video' ? '🎬' : k === 'sound' ? '🔊' : '✨';
 function fitDeck() {
   const wrap = document.querySelector('.wrap');

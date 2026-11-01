@@ -2002,6 +2002,7 @@ fn bits_post(ctx: &Ctx, mut request: tiny_http::Request) {
         for b in arr {
             if let Ok(mut bit) = serde_json::from_value::<Bit>(b.clone()) {
                 if bit.slot >= 25 { continue; }
+                bit.price = (bit.price * 100.0).round() / 100.0;
                 if bit.code.trim().is_empty() { bit.code = gen_bit_code(); }
                 if bit.kind != "sound" && bit.kind != "video" && bit.kind != "image" && bit.kind != "alert" { bit.kind = "alert".into(); }
                 bits.push(bit);
