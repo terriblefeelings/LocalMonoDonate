@@ -71,7 +71,7 @@ if ($WithTts) {
   "autoUpdate": true,
   "startWithWindows": false,
   "closeToTray": true,
-  "streamelements": { "enabled": false, "accountId": "" }
+  "streamelements": { "enabled": false, "donations": true, "soundAlerts": true, "accountId": "" }
 }
 '@ | Set-Content (Join-Path $app 'config.example.json') -Encoding UTF8
 
