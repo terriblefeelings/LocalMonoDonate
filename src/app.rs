@@ -314,16 +314,8 @@ impl Ctx {
             self.save();
             return false;
         }
-        // match a pending donation by code first, else by amount + recency
-        let mut idx = jar.pending.iter().position(|p| low.contains(&p.code.to_lowercase()));
-        let mut matched = "code";
-        if idx.is_none() {
-            let now = now_secs();
-            idx = jar.pending.iter().position(|p| {
-                (p.amount - uah).abs() <= 1.0f64.max(p.amount * 0.02) && (now - p.created_at / 1000) < 3600
-            });
-            if idx.is_some() { matched = "amount"; }
-        }
+        // only our own pending code may alert: no amount guess, no token from another service
+        let idx = jar.pending.iter().position(|p| !p.code.is_empty() && low.contains(&p.code.to_lowercase()));
 
         // resolve the alert payload (if any) plus the local history record
         let (name, message, youtube_id, media_url, kind, code, alert, voice, sound_bits, bit_label, bit_code, sound_mode) = if let Some(k) = idx {
@@ -339,7 +331,7 @@ impl Ctx {
                 if p.bit.is_some() || !p.bits.is_empty() { "Анонім SA".to_string() } else { "Анонім".to_string() }
             } else { p.name.trim().to_string() };
             let pmsg = if p.message.trim().is_empty() { "Нічого не написав".to_string() } else { p.message.clone() };
-            (pname, pmsg, p.youtube_id, p.media_url, matched, Some(p.code), true, p.voice, sound_bits, bit_label, bit_code, sound_mode)
+            (pname, pmsg, p.youtube_id, p.media_url, "code", Some(p.code), true, p.voice, sound_bits, bit_label, bit_code, sound_mode)
         } else {
             let name = "Анонім".to_string();
             // paid straight into the jar: keep it in history/stats, but never alert on it
@@ -400,7 +392,7 @@ impl Ctx {
             crate::streamelements::spawn_tip(cfg.port, cfg.clone(), crate::streamelements::TipKind::Donation, name.clone(), uah, iso.clone(), se_message(&message, &media_url, &youtube_id, &bit_label));
         }
         self.save();
-        alert && !quiet && no_pending && (kind == "code" || kind == "amount")
+        alert && !quiet && no_pending && kind == "code"
     }
 
     /// add marathon time for a jar donation (proportional: amount / per_amount * per_seconds)
