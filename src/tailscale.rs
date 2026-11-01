@@ -360,6 +360,31 @@ pub fn ensure_link(port: u16) {
     log("health: the public link still does not answer; check Tailscale HTTPS certificates and the funnel in the admin console");
 }
 
+/// Setup-page check: connect/rename/attach the funnel when needed, then prove the
+/// public URL answers. Returns what the page shows to the user.
+pub fn check_link(port: u16) -> Value {
+    if port == 0 { return json!({ "ok": false, "error": "public port is disabled" }); }
+    if !installed() { return json!({ "ok": false, "error": "Tailscale is not installed" }); }
+    if !running() && !start() { return json!({ "ok": false, "error": "Tailscale is not connected" }); }
+    fix_node_name();
+    let dns = dns_name();
+    if dns.is_empty() { return json!({ "ok": false, "error": "Tailscale has no public name yet" }); }
+    let url = format!("https://{}/", dns);
+    if !funnel_ok(port) { ensure(port); }
+    match link_ok(&dns) {
+        Ok(()) => json!({ "ok": true, "url": url }),
+        Err(first) => {
+            reset_funnel();
+            funnel(port);
+            std::thread::sleep(Duration::from_secs(2));
+            match link_ok(&dns) {
+                Ok(()) => json!({ "ok": true, "url": url, "repaired": true }),
+                Err(_) => json!({ "ok": false, "url": url, "error": first }),
+            }
+        }
+    }
+}
+
 /// Start the Tailscale Windows service when the app was opened before it.
 /// Best effort: `sc` may need elevation, so the caller re-checks `running()`.
 pub fn start() -> bool {

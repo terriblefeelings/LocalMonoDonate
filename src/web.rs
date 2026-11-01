@@ -616,6 +616,13 @@ fn default_style(cfg: &Config) -> NotifyCfg {
     cfg.notify.rules.iter().find(|r| r.id == "default").map(|r| r.style.clone()).unwrap_or_default()
 }
 
+/// 15.88 -> "15.88", 100.0 -> "100": the payment link must carry the exact price,
+/// never a rounded one, or the code + amount match would fail.
+fn fmt_amount(v: f64) -> String {
+    let s = format!("{:.2}", v);
+    s.trim_end_matches('0').trim_end_matches('.').to_string()
+}
+
 /// Sound alerts count half toward a media minimum: the donation itself must reach the
 /// minimum, and any shortfall can be covered by sound alerts at double the price.
 /// 50 ₴ covers a 50 ₴ minimum with any sound alerts; 10 ₴ + 80 ₴ of sound alerts
@@ -672,8 +679,10 @@ fn submit(ctx: &Ctx, mut request: tiny_http::Request) {
     let fail = |req: tiny_http::Request, m: &str| { let _ = req.respond(json_resp(400, json!({"ok": false, "error": m}))); };
     if !cfg.features.donate { return fail(request, "Донати вимкнено"); }
     if cfg.jars.is_empty() { return fail(request, "Не налаштовано жодної банки"); }
-    if amount.fract() != 0.0 || amount < cfg.min_amount || amount > cfg.max_amount {
-        return fail(request, &format!("Сума має бути цілим числом від {:.0} до {:.0} ₴", cfg.min_amount, cfg.max_amount));
+    // amounts may have kopecks (a sound alert priced 15.88), so keep two decimals exactly
+    let amount = (amount * 100.0).round() / 100.0;
+    if amount < cfg.min_amount || amount > cfg.max_amount {
+        return fail(request, &format!("Сума має бути від {:.0} до {:.0} ₴", cfg.min_amount, cfg.max_amount));
     }
     if name.chars().count() > cfg.limits.name_max { return fail(request, "Занадто довге ім'я"); }
     if message.chars().count() > cfg.limits.message_max { return fail(request, "Занадто довге повідомлення"); }
@@ -725,7 +734,7 @@ fn submit(ctx: &Ctx, mut request: tiny_http::Request) {
     if !cfg.jar_mine.get(jar_idx).copied().unwrap_or(true) {
         // 3rd-party jar: no code, no pending, no tracking — just the payment link
         let t = name.replace(' ', "%20");
-        let redirect = format!("https://send.monobank.ua/jar/{}?a={:.0}&t={}", jar_code, amount, t);
+        let redirect = format!("https://send.monobank.ua/jar/{}?a={}&t={}", jar_code, fmt_amount(amount), t);
         let _ = request.respond(json_resp(200, json!({ "ok": true, "thirdParty": true, "redirect": redirect, "fallback": redirect })));
         return;
     }
@@ -762,8 +771,8 @@ fn submit(ctx: &Ctx, mut request: tiny_http::Request) {
     if !bits_sel.is_empty() { flags.push_str("SA"); }
     let comment = donate_comment(&flags, &code).replace(' ', "%20");
     let comment2 = donate_comment(&flags, &code2).replace(' ', "%20");
-    let redirect = format!("https://send.monobank.ua/jar/{}?a={:.0}&t={}", jar_code, amount, comment);
-    let fallback = format!("https://send.monobank.ua/jar/{}?a={:.0}&t={}", jar_code, amount, comment2);
+    let redirect = format!("https://send.monobank.ua/jar/{}?a={}&t={}", jar_code, fmt_amount(amount), comment);
+    let fallback = format!("https://send.monobank.ua/jar/{}?a={}&t={}", jar_code, fmt_amount(amount), comment2);
     log(&format!("form: {:.0} UAH from {} -> {} / {} ({})", amount, name, code, code2, jar_code));
     let _ = request.respond(json_resp(200, json!({ "ok": true, "code": code, "code2": code2, "redirect": redirect, "fallback": fallback })));
 }
@@ -2214,6 +2223,13 @@ fn handle(ctx: Arc<Ctx>, mut request: tiny_http::Request, port: u16) {
         else { let _ = request.respond(json_resp(405, json!({ "ok": false }))); }
         return;
     }
+    if path == "/api/tailscale/check" {
+        if method == Method::Post {
+            let r = crate::tailscale::check_link(ctx.cfg().public_port);
+            let _ = request.respond(json_resp(200, r));
+        } else { let _ = request.respond(json_resp(405, json!({ "ok": false }))); }
+        return;
+    }
     if path == "/api/tailscale/auth" {
         if method == Method::Post {
             let url = crate::tailscale::login_url();
@@ -2404,6 +2420,7 @@ fn handle(ctx: Arc<Ctx>, mut request: tiny_http::Request, port: u16) {
                 return;
             }
             let amount = bits.iter().map(|b| b.price).sum::<f64>();
+            let amount = (amount * 100.0).round() / 100.0;
             let code = {
                 let mut st = ctx.state.lock().unwrap();
                 let Some(j) = st.jars.iter_mut().find(|j| j.code == jar_code) else {
@@ -2694,6 +2711,15 @@ fn serve_port(ctx: Arc<Ctx>, host: &str, port: u16) {
 #[cfg(test)]
 mod media_tests {
     use super::{media_amount_for, twitch_clip_slug, x_status_id};
+
+    #[test]
+    fn payment_links_carry_the_exact_price() {
+        assert_eq!(super::fmt_amount(15.88), "15.88");
+        assert_eq!(super::fmt_amount(15.880000000000003), "15.88");
+        assert_eq!(super::fmt_amount(100.0), "100");
+        assert_eq!(super::fmt_amount(100.5), "100.5");
+        assert_eq!(super::fmt_amount(0.0), "0");
+    }
 
     #[test]
     fn sound_alerts_cover_half_of_a_media_minimum() {

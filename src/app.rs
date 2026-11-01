@@ -75,7 +75,7 @@ fn find_bit_order(orders: &[BitOrder], comment: &str, amount: f64) -> Option<usi
     orders.iter().position(|o| {
         !o.code.is_empty()
             && lc.contains(&o.code.to_lowercase())
-            && (o.amount - amount).abs() <= 1.0f64.max(o.amount * 0.02)
+            && (o.amount - amount).abs() < 0.005
     })
 }
 #[cfg(test)]
@@ -131,11 +131,14 @@ mod bit_name_tests {
         let orders = vec![
             BitOrder { code: "AbC123".into(), bits: vec![one], mode: "order".into(), amount: 10.0, created_at: 0 },
             BitOrder { code: "DeF456".into(), bits: vec![], mode: "adhd".into(), amount: 45.0, created_at: 0 },
+            BitOrder { code: "CeNt789".into(), bits: vec![], mode: "single".into(), amount: 15.88, created_at: 0 },
         ];
         assert_eq!(find_bit_order(&orders, "донат сповіщення abc123 | name: Nick", 10.0), Some(0));
-        assert_eq!(find_bit_order(&orders, "донат сповіщення ABC123", 10.5), Some(0));
+        assert_eq!(find_bit_order(&orders, "донат сповіщення ABC123", 10.5), None);   // changed amount
         assert_eq!(find_bit_order(&orders, "донат сповіщення abc123", 8.0), None);
         assert_eq!(find_bit_order(&orders, "донат сповіщення def456", 45.0), Some(1));
+        assert_eq!(find_bit_order(&orders, "донат сповіщення cenT789", 15.88), Some(2));
+        assert_eq!(find_bit_order(&orders, "донат сповіщення cenT789", 16.0), None);  // rounded price
         assert_eq!(find_bit_order(&orders, "manual donation", 10.0), None);
     }
 }
