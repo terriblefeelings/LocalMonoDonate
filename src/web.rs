@@ -2135,6 +2135,131 @@ fn public_allowed(method: Method, path: &str, cfg: &Config) -> bool {
     }
 }
 
+fn b64_encode(data: &[u8]) -> String {
+    const T: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::with_capacity((data.len() + 2) / 3 * 4);
+    for chunk in data.chunks(3) {
+        let b = [chunk[0], *chunk.get(1).unwrap_or(&0), *chunk.get(2).unwrap_or(&0)];
+        out.push(T[(b[0] >> 2) as usize] as char);
+        out.push(T[(((b[0] & 0x03) << 4) | (b[1] >> 4)) as usize] as char);
+        out.push(if chunk.len() > 1 { T[(((b[1] & 0x0f) << 2) | (b[2] >> 6)) as usize] as char } else { '=' });
+        out.push(if chunk.len() > 2 { T[(b[2] & 0x3f) as usize] as char } else { '=' });
+    }
+    out
+}
+
+fn b64_decode(s: &str) -> Option<Vec<u8>> {
+    let val = |c: u8| -> Option<u8> {
+        match c {
+            b'A'..=b'Z' => Some(c - b'A'), b'a'..=b'z' => Some(c - b'a' + 26),
+            b'0'..=b'9' => Some(c - b'0' + 52), b'+' => Some(62), b'/' => Some(63), _ => None,
+        }
+    };
+    let clean: Vec<u8> = s.bytes().filter(|b| !b.is_ascii_whitespace()).collect();
+    if clean.len() % 4 != 0 { return None; }
+    let mut out = Vec::with_capacity(clean.len() / 4 * 3);
+    for ch in clean.chunks(4) {
+        let a = val(ch[0])?; let b = val(ch[1])?;
+        out.push((a << 2) | (b >> 4));
+        if ch[2] != b'=' {
+            let c = val(ch[2])?;
+            out.push((b << 4) | (c >> 2));
+            if ch[3] != b'=' { let d = val(ch[3])?; out.push((c << 6) | d); }
+        }
+    }
+    Some(out)
+}
+
+fn collect_media(v: &serde_json::Value, out: &mut std::collections::BTreeSet<String>) {
+    match v {
+        serde_json::Value::String(s) => {
+            if let Some(rest) = s.strip_prefix("/media/") {
+                if let Some(name) = safe_name(rest) { out.insert(name); }
+            }
+        }
+        serde_json::Value::Array(a) => for x in a { collect_media(x, out); },
+        serde_json::Value::Object(o) => for (_, x) in o { collect_media(x, out); },
+        _ => {}
+    }
+}
+
+/// Same bundle the web admin imports: config.json fields + referenced /media files + SE token.
+fn transfer_export(ctx: &Ctx) -> serde_json::Value {
+    let cfg = ctx.cfg();
+    let mut v = serde_json::to_value(&cfg).unwrap_or_else(|_| json!({}));
+    let mut names = std::collections::BTreeSet::new();
+    collect_media(&v, &mut names);
+    let mut files = serde_json::Map::new();
+    for name in names {
+        if let Ok(bytes) = std::fs::read(ctx.paths.base.join("media").join(&name)) {
+            if bytes.len() <= 200 * 1024 * 1024 {
+                files.insert(name.clone(), serde_json::Value::String(format!("data:{};base64,{}", mime_of(&name), b64_encode(&bytes))));
+            }
+        }
+    }
+    let se = load_streamelements_at(cfg.port);
+    if let Some(o) = v.as_object_mut() {
+        o.insert("files".into(), serde_json::Value::Object(files));
+        o.insert("seToken".into(), serde_json::Value::String(se.token));
+    }
+    v
+}
+
+fn transfer_save(ctx: &Ctx, request: tiny_http::Request) {
+    let v = transfer_export(ctx);
+    let nick = ctx.cfg().nickname.clone();
+    let safe: String = nick.chars().map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '_' { c } else { '_' }).collect();
+    let fname = format!("LocalMonoDonate-transfer-{}.json", if safe.is_empty() { "local".to_string() } else { safe });
+    let dir = std::env::var_os("USERPROFILE").map(std::path::PathBuf::from).map(|p| p.join("Downloads"))
+        .filter(|p| p.is_dir()).unwrap_or_else(|| ctx.paths.base.clone());
+    let path = dir.join(&fname);
+    match std::fs::write(&path, v.to_string()) {
+        Ok(_) => { log(&format!("transfer export saved: {}", path.display())); let _ = request.respond(json_resp(200, json!({ "ok": true, "path": path.to_string_lossy() }))); }
+        Err(e) => { let _ = request.respond(json_resp(500, json!({ "ok": false, "error": e.to_string() }))); }
+    }
+}
+
+fn transfer_import(ctx: &Ctx, mut request: tiny_http::Request) {
+    let v = read_body(&mut request);
+    if !v.is_object() || !["bits", "notify", "jars", "bitsMode", "nickname"].iter().any(|k| v.get(*k).is_some()) {
+        let _ = request.respond(json_resp(400, json!({ "ok": false, "error": "not a LocalMonoDonate config or backup file" })));
+        return;
+    }
+    let mut files_n = 0usize;
+    if let Some(files) = v.get("files").and_then(|x| x.as_object()) {
+        let dir = ctx.paths.base.join("media");
+        let _ = std::fs::create_dir_all(&dir);
+        for (raw, data) in files {
+            let name = raw.rsplit('/').next().unwrap_or(raw);
+            let Some(name) = safe_name(name) else { continue; };
+            let Some(s) = data.as_str() else { continue; };
+            let b64 = s.split_once(";base64,").map(|x| x.1).unwrap_or(s);
+            if let Some(bytes) = b64_decode(b64) {
+                if bytes.len() <= 200 * 1024 * 1024 && std::fs::write(dir.join(&name), bytes).is_ok() { files_n += 1; }
+            }
+        }
+    }
+    let mut cfg: Config = match serde_json::from_value::<Config>(v.clone()) {
+        Ok(c) => c,
+        Err(e) => { let _ = request.respond(json_resp(400, json!({ "ok": false, "error": format!("bad config: {}", e) }))); return; }
+    };
+    // local-only service fields always stay as this installation has them
+    let old = ctx.cfg();
+    cfg.host = old.host.clone(); cfg.port = old.port; cfg.auction_port = old.auction_port; cfg.public_port = old.public_port;
+    cfg.stats_token = old.stats_token.clone(); cfg.auto_update = old.auto_update; cfg.start_with_windows = old.start_with_windows; cfg.close_to_tray = old.close_to_tray;
+    if cfg.overlayname.trim().is_empty() { cfg.overlayname = old.overlayname.clone(); }
+    save_config(&ctx.paths, &cfg);
+    if let Some(t) = v.get("seToken").and_then(|x| x.as_str()) {
+        if !t.trim().is_empty() { let mut sec = load_streamelements_at(cfg.port); sec.token = t.trim().to_string(); save_streamelements_at(cfg.port, &sec); }
+    }
+    *ctx.cfg.lock().unwrap() = cfg.clone();
+    ctx.sync_jars();
+    let _ = ctx.refresh_jars();
+    ctx.poll_once();
+    log(&format!("transfer import: bits={} rules={} files={}", cfg.bits.len(), cfg.notify.rules.len(), files_n));
+    let _ = request.respond(json_resp(200, json!({ "ok": true, "bits": cfg.bits.len(), "rules": cfg.notify.rules.len(), "files": files_n, "jars": cfg.jars.len() })));
+}
+
 fn handle(ctx: Arc<Ctx>, mut request: tiny_http::Request, port: u16) {
     let method = request.method().clone();
     let full = request.url().to_string();
@@ -2356,6 +2481,16 @@ fn handle(ctx: Arc<Ctx>, mut request: tiny_http::Request, port: u16) {
         else { let _ = request.respond(json_resp(405, json!({ "ok": false }))); }
         return;
     }
+    if path == "/api/transfer/export" || path == "/api/transfer/save" || path == "/api/transfer/import" {
+        match (method.clone(), path.as_str()) {
+            (Method::Get, "/api/transfer/export") => { let _ = request.respond(json_resp(200, transfer_export(&ctx))); }
+            (Method::Post, "/api/transfer/save") => transfer_save(&ctx, request),
+            (Method::Post, "/api/transfer/import") => transfer_import(&ctx, request),
+            _ => { let _ = request.respond(json_resp(405, json!({ "ok": false }))); }
+        }
+        return;
+    }
+
     if path == "/api/config" {
         if method == Method::Get { let _ = request.respond(json_resp(200, config_get(&ctx, public))); }
         else if method == Method::Post { config_post(&ctx, request); }

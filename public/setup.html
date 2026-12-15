@@ -189,6 +189,23 @@
       <div class="link" id="seLink"><label class="sw feat"><input type="checkbox" id="seEnabled"><span class="track"></span></label><div class="k" data-i18n="seLinkTitle">StreamElements</div><div class="u masked" id="l_streamElements"></div><button class="tg" data-t="streamElements" data-i18n="show">Show</button><button class="cp" data-t="streamElements" data-i18n="copy">Copy</button></div>
     </div>
   </div>
+
+  <div class="panel" id="transfer">
+    <div class="sec"><span class="n">06</span><span class="h" data-i18n="transferTitle">Transfer to Web</span></div>
+    <div class="body">
+      <div class="row" style="align-items:flex-start"><label data-i18n="transferExport">Export data file</label><div class="ctl">
+        <button type="button" id="transferExport" data-i18n="transferExportBtn">Save transfer file</button>
+        <div class="note" data-i18n="transferExportNote">Saves a JSON file with settings, sound alerts, rules and their media files to Downloads. On the web admin open Credentials → Backup &amp; Transfer → Import file and pick it.</div>
+        <div class="note" id="transferExportMsg"></div>
+      </div></div>
+      <div class="row" style="align-items:flex-start"><label data-i18n="transferImport">Import file</label><div class="ctl">
+        <input id="transferFile" type="file" accept=".json,application/json">
+        <div style="margin-top:8px"><button type="button" id="transferImport" data-i18n="transferImportBtn">Import file into app</button></div>
+        <div class="note" data-i18n="transferImportNote">Imports a file saved from this app or a web backup. Replaces settings, rules, sound alerts and media; local ports and service fields stay as they are.</div>
+        <div class="note" id="transferImportMsg"></div>
+      </div></div>
+    </div>
+  </div>
 </div>
 
 <div class="update-modal" id="updateModal">
@@ -240,6 +257,8 @@ Object.assign(window.I18N.en, { seTest5: 'Send test alerts', seTest5Done: '%n% t
 Object.assign(window.I18N.ua, { seTest5: 'Надіслати тестові алерти', seTest5Done: 'Надіслано тестових алертів: %n%', seLinkTitle: 'StreamElements', seTitle: 'StreamElements', seEnabled: '\u0423\u0432\u0456\u043c\u043a\u043d\u0435\u043d\u043e', seAccount: 'Account ID', seAccountNote: '\u0414\u0430\u0448\u0431\u043e\u0440\u0434 StreamElements \u2192 Account \u2192 id \u043a\u0430\u043d\u0430\u043b\u0443.', seToken: 'JWT \u0442\u043e\u043a\u0435\u043d', seTokenNote: '\u0414\u0430\u0448\u0431\u043e\u0440\u0434 \u2192 Account \u2192 API token. \u0417\u0431\u0435\u0440\u0456\u0433\u0430\u0454\u0442\u044c\u0441\u044f \u0443 %APPDATA%, \u043d\u0435 \u0443 config.json.', seTips: '\u041d\u0430\u0434\u0441\u0438\u043b\u0430\u0442\u0438 \u0442\u0456\u043f\u0438', seTipsNote: '\u041a\u043e\u0436\u0435\u043d \u0436\u0438\u0432\u0438\u0439 \u0434\u043e\u043d\u0430\u0442 \u043f\u0443\u0431\u043b\u0456\u043a\u0443\u0454\u0442\u044c\u0441\u044f \u044f\u043a \u0442\u0456\u043f StreamElements, \u0442\u043e\u043c\u0443 \u0430\u043b\u0435\u0440\u0442-\u0431\u043e\u043a\u0441 SE \u0433\u0440\u0430\u0454.', seTest: '\u041f\u0435\u0440\u0435\u0432\u0456\u0440\u0438\u0442\u0438', seOk: '\u043f\u0456\u0434\u043a\u043b\u044e\u0447\u0435\u043d\u043e', seOff: '\u043d\u0435 \u043d\u0430\u043b\u0430\u0448\u0442\u043e\u0432\u0430\u043d\u043e', seDonations: '\u0421\u0442\u0430\u0442\u0438\u0441\u0442\u0438\u043a\u0430 \u0434\u043e\u043d\u0430\u0442\u0456\u0432', seDonationsNote: '\u041f\u0435\u0440\u0435\u0434\u0430\u0432\u0430\u0442\u0438 \u0441\u0442\u0430\u0442\u0438\u0441\u0442\u0438\u043a\u0443 \u043a\u043e\u0436\u043d\u043e\u0433\u043e \u0434\u043e\u043d\u0430\u0442\u0443 \u0447\u0435\u0440\u0435\u0437 \u0437\u0430\u0441\u0442\u043e\u0441\u0443\u043d\u043e\u043a \u0443 StreamElements. \u0413\u0440\u043e\u0448\u0456 \u043d\u0435 \u043d\u0430\u0434\u0441\u0438\u043b\u0430\u044e\u0442\u044c\u0441\u044f.', seSoundAlerts: '\u0421\u0442\u0430\u0442\u0438\u0441\u0442\u0438\u043a\u0430 \u0441\u0430\u0443\u043d\u0434-\u0430\u043b\u0435\u0440\u0442\u0456\u0432', seSoundAlertsNote: '\u041f\u0435\u0440\u0435\u0434\u0430\u0432\u0430\u0442\u0438 \u0441\u0442\u0430\u0442\u0438\u0441\u0442\u0438\u043a\u0443 \u043a\u043e\u0436\u043d\u043e\u0457 \u043f\u043e\u043a\u0443\u043f\u043a\u0438 \u0441\u0430\u0443\u043d\u0434-\u0430\u043b\u0435\u0440\u0442\u0443 \u0443 StreamElements. \u0413\u0440\u043e\u0448\u0456 \u043d\u0435 \u043d\u0430\u0434\u0441\u0438\u043b\u0430\u044e\u0442\u044c\u0441\u044f.' });
 Object.assign(window.I18N.en, { kQr: 'QR widget', widgetJar: 'QR widget jar', widgetJarNote: 'Jar shown on the QR overlay; the QR opens your donation page.' });
 Object.assign(window.I18N.ua, { kQr: 'QR-віджет', widgetJar: 'Банка для QR-віджета', widgetJarNote: 'Банка на QR-оверлеї; QR веде на сторінку донатів.' });
+Object.assign(window.I18N.en, { transferTitle: 'Transfer to Web', transferExport: 'Export data file', transferExportBtn: 'Save transfer file', transferExportNote: 'Saves a JSON file with settings, sound alerts, rules and their media files to Downloads. On the web admin open Credentials → Backup & Transfer → Import file and pick it.', transferImport: 'Import file', transferImportBtn: 'Import file into app', transferImportNote: 'Imports a file saved from this app or a web backup. Replaces settings, rules, sound alerts and media; local ports and service fields stay as they are.', transferWorking: 'Working…', transferSaved: 'Saved: %path%', transferPick: 'Choose a file first.', transferConfirm: 'Import replaces the current settings, rules, sound alerts and media. Continue?', transferDone: 'Imported: %items% sound alerts, %rules% rules, %files% files.' });
+Object.assign(window.I18N.ua, { transferTitle: 'Перенесення у веб', transferExport: 'Файл даних', transferExportBtn: 'Зберегти файл перенесення', transferExportNote: 'Зберігає JSON-файл із налаштуваннями, звуковими сповіщеннями, правилами та їхніми медіафайлами у «Завантаження». У веб-адмінці відкрийте «Облікові дані» → «Бекап і перенесення» → «Імпортувати файл» і виберіть його.', transferImport: 'Імпорт файлу', transferImportBtn: 'Імпортувати файл у застосунок', transferImportNote: 'Імпортує файл, збережений із цього застосунку, або веб-бекап. Замінює налаштування, правила, звукові сповіщення та медіа; локальні порти й службові поля лишаються як є.', transferWorking: 'Виконується…', transferSaved: 'Збережено: %path%', transferPick: 'Спочатку виберіть файл.', transferConfirm: 'Імпорт замінить поточні налаштування, правила, звукові сповіщення та медіа. Продовжити?', transferDone: 'Імпортовано: звукових сповіщень — %items%, правил — %rules%, файлів — %files%.' });
 Object.assign(window.I18N.en, {
   kDonate: 'Donation Page', kOverlay: 'Overlay', kYouTube: 'Media', kStats: 'Stats',
   kBitsPage: 'Sound Alerts', kBitsOvl: 'Sound Alerts Overlay', kQr: 'QR Widget', kTimer: 'Timer', kAuction: 'Auction',
@@ -663,6 +682,29 @@ document.addEventListener('keydown', e => {
 });
 document.addEventListener('DOMContentLoaded', () => { const n = document.getElementById('portNote');
   if (n) n.onclick = () => { const l = document.getElementById('links'); if (l) l.scrollIntoView({ behavior: 'smooth', block: 'start' }); }; });
+$('transferExport').onclick = async () => {
+  $('transferExportMsg').textContent = window.t('transferWorking');
+  try {
+    const r = await fetch('/api/transfer/save', { method: 'POST' });
+    const d = await r.json();
+    if (!d.ok) throw new Error(d.error || 'export failed');
+    $('transferExportMsg').textContent = window.t('transferSaved').replace('%path%', d.path);
+  } catch (e) { $('transferExportMsg').textContent = 'error: ' + (e.message || 'export failed'); }
+};
+$('transferImport').onclick = async () => {
+  const f = $('transferFile').files && $('transferFile').files[0];
+  if (!f) { $('transferImportMsg').textContent = window.t('transferPick'); return; }
+  if (!window.confirm(window.t('transferConfirm'))) return;
+  $('transferImportMsg').textContent = window.t('transferWorking');
+  try {
+    const data = JSON.parse(await f.text());
+    const r = await fetch('/api/transfer/import', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) });
+    const d = await r.json();
+    if (!d.ok) throw new Error(d.error || 'import failed');
+    $('transferImportMsg').textContent = window.t('transferDone').replace('%items%', d.bits).replace('%rules%', d.rules).replace('%files%', d.files);
+    await load();
+  } catch (e) { $('transferImportMsg').textContent = 'error: ' + (e.message || 'import failed'); }
+};
 window.savePage = async () => { const sb = $('save'); if (sb) sb.disabled = true; $('status').className = 'status'; $('status').textContent = 'saving…';
   const jarRows = [...$('jars').children];
   const jars = jarRows.map(r => r.querySelectorAll('input')[0].value);
